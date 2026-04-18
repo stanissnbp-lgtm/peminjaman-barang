@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Sistem Peminjaman Barang</title>
+
+<style>
+body {
+  font-family: Arial;
+  background: #f4f6f9;
+  margin: 0;
+  padding: 20px;
+}
+
+.container {
+  max-width: 900px;
+  margin: auto;
+}
+
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+}
+
+h2 {
+  margin-bottom: 10px;
+}
+
+input, select, textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+  margin-bottom: 12px;
+}
+
+button {
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: #4CAF50;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #45a049;
+}
+
+.btn-danger {
+  background: #e74c3c;
+  color: white;
+}
+
+.btn-danger:hover {
+  background: #c0392b;
+}
+
+.info {
+  background: #eef1f5;
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.warning {
+  color: red;
+  font-size: 14px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  background: #4CAF50;
+  color: white;
+}
+
+th, td {
+  padding: 10px;
+  text-align: left;
+}
+
+tr:nth-child(even) {
+  background: #f9f9f9;
+}
+
+.status {
+  color: red;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- FORM -->
+<div class="card">
+<h2>📦 Peminjaman Barang</h2>
+
+<form id="form">
+<input type="text" id="nama" placeholder="Nama peminjam" required>
+
+<select id="barang" required>
+<option value="">-- Pilih Barang --</option>
+</select>
+
+<div class="info">
+📍 Lokasi: <span id="lokasi">-</span><br>
+📊 Stok: <span id="stok">-</span>
+</div>
+
+<input type="number" id="jumlah" placeholder="Jumlah pinjam" required>
+
+<textarea id="laporan" placeholder="(Opsional) laporan: rusak / habis / dll"></textarea>
+
+<p id="warning" class="warning"></p>
+
+<button type="submit" class="btn-primary">Pinjam</button>
+</form>
+</div>
+
+<!-- TABEL -->
+<div class="card">
+<h2>📋 Belum Dikembalikan</h2>
+
+<table>
+<thead>
+<tr>
+<th>Nama</th>
+<th>Barang</th>
+<th>Jumlah</th>
+<th>Waktu</th>
+<th>Laporan</th>
+<th>Aksi</th>
+</tr>
+</thead>
+<tbody id="tabel"></tbody>
+</table>
+
+</div>
+</div>
+
+<script>
+const scriptURL = "https://script.google.com/macros/s/AKfycbzJq49DvkjN09pHPVooB1lSR_gfUtve9JVf9pzqMK1VCUJusX8ALTnFh6jzrFrgB4mM/exec";
+
+let dataBarang = [];
+let isSubmitting = false;
+
+// LOAD INVENTORY
+async function loadBarang() {
+  const res = await fetch(scriptURL + "?type=inventory");
+  const data = await res.json();
+  dataBarang = data;
+
+  const select = document.getElementById("barang");
+  select.innerHTML = '<option value="">-- Pilih Barang --</option>';
+
+  data.forEach(item => {
+    const opt = document.createElement("option");
+    opt.value = item.nama;
+    opt.textContent = item.nama + " (stok: " + item.stok + ")";
+    if (item.stok == 0) opt.disabled = true;
+    select.appendChild(opt);
+  });
+}
+
+// PILIH BARANG
+document.getElementById("barang").addEventListener("change", function() {
+  const item = dataBarang.find(
+  b => b.nama.toLowerCase().trim() === this.value.toLowerCase().trim()
+);
+  if (item) {
+    document.getElementById("lokasi").innerText = item.lokasi;
+    document.getElementById("stok").innerText = item.stok;
+  }
+});
+
+// VALIDASI
+function validate() {
+  const jumlah = parseInt(document.getElementById("jumlah").value);
+  const stok = parseInt(document.getElementById("stok").innerText);
+  const warn = document.getElementById("warning");
+  const btn = document.querySelector(".btn-primary");
+
+  if (!jumlah || jumlah <= 0) {
+    warn.innerText = "Jumlah tidak valid";
+    btn.disabled = true;
+    return false;
+  }
+
+  if (jumlah > stok) {
+    warn.innerText = "Stok tidak cukup!";
+    btn.disabled = true;
+    return false;
+  }
+
+  warn.innerText = "";
+  btn.disabled = false;
+  return true;
+}
+
+document.getElementById("jumlah").addEventListener("input", validate);
+
+// SUBMIT
+document.getElementById("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  if (!validate() || isSubmitting) return;
+  isSubmitting = true;
+
+  const btn = document.querySelector(".btn-primary");
+  btn.disabled = true;
+  btn.innerText = "Memproses...";
+
+  const data = {
+    nama: document.getElementById("nama").value,
+    barang: document.getElementById("barang").value,
+    jumlah: parseInt(document.getElementById("jumlah").value),
+    laporan: document.getElementById("laporan").value
+  };
+
+  await fetch(scriptURL, {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+
+  document.getElementById("form").reset();
+  document.getElementById("lokasi").innerText = "-";
+  document.getElementById("stok").innerText = "-";
+
+  btn.innerText = "Pinjam";
+  btn.disabled = false;
+  isSubmitting = false;
+
+  loadBarang();
+  loadPeminjaman();
+});
+
+// LOAD PEMINJAMAN
+async function loadPeminjaman() {
+  const res = await fetch(scriptURL);
+  const data = await res.json();
+
+  const tbody = document.getElementById("tabel");
+  tbody.innerHTML = "";
+
+  data.filter(d => d.status === "Dipinjam").forEach(item => {
+    const row = document.createElement("tr");
+
+    const laporanText = item.laporan ? item.laporan : "-";
+
+    row.innerHTML = `
+      <td>${item.nama}</td>
+      <td>${item.barang}</td>
+      <td>${item.jumlah}</td>
+      <td>${item.waktu_pinjam}</td>
+      <td>${laporanText}</td>
+      <td>
+        <button class="btn-danger" onclick="kembalikan('${item.id}','${item.barang}',${item.jumlah})">
+          Kembalikan
+        </button>
+      </td>
+    `;
+
+    tbody.appendChild(row);
+  });
+}
+
+// KEMBALIKAN
+async function kembalikan(id, barang, jumlah) {
+  if (!confirm("Yakin ingin mengembalikan?")) return;
+
+  await fetch(scriptURL, {
+    method: "POST",
+    body: JSON.stringify({
+      id: id,
+      barang: barang,
+      jumlah: jumlah,
+      action: "kembali"
+    })
+  });
+
+  loadBarang();
+  loadPeminjaman();
+}
+
+// INIT
+loadBarang();
+loadPeminjaman();
+</script>
+
+</body>
+</html>
